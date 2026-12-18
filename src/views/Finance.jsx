@@ -174,7 +174,9 @@ export function FinanceCenter({ onBackToCalc, onHome, onBackToFree }) {
   const analWith = analData.filter(a => a.hasData);
   const analLast = analWith[analWith.length - 1];
   const analFirst = analWith[0];
-  const sinceStart = analLast && analFirst && analFirst !== analLast && analFirst.total > 0 ? ((analLast.total - analFirst.total) / analFirst.total) * 100 : null;
+  // Acumulado: se encadenan las variaciones de cada mes, así un cambio de capital inicial no cuenta como ganancia
+  const pcts = analWith.map(a => a.pct).filter(p => p !== null);
+  const sinceStart = pcts.length ? (pcts.reduce((acc, p) => acc * (1 + p / 100), 1) - 1) * 100 : null;
   const pctTxt = (p) => (p === null ? "—" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}%`);
   const pctColor = (p) => (p === null ? C.textDim : p > 0 ? C.green : p < 0 ? C.red : C.textDim);
 
