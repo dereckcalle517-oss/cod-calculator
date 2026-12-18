@@ -161,17 +161,19 @@ export function FinanceCenter({ onBackToCalc, onHome, onBackToFree }) {
 
   // Disponible en Dropi: se guarda por mes; si un mes no lo tiene, se usa el último valor anterior
   const dropiOf = (k) => { let v = 0; for (const m of months) { if (m > k) break; if (dropi[m] !== undefined) v = Number(dropi[m]) || 0; } return v; };
-  // Análisis: "tu dinero" = saldo en cuenta + disponible en Dropi. La variación compara el fin de mes
-  // contra lo que tenías al empezar (capital inicial + lo que había en Dropi el mes anterior).
-  const analData = months.map((k, i) => {
-    const st = stat(k), d = dropiOf(k), total = st.saldo + d;
+  // Análisis: "tu dinero" = capital total = saldo en cuenta + disponible en Dropi.
+  // Cada mes se compara con el total del mes anterior.
+  const analBase = months.map(k => {
+    const st = stat(k), d = dropiOf(k);
     const hasData = capital[k] !== undefined || dropi[k] !== undefined || expenses.some(e => monthKey(e.date) === k) || funds.some(f => monthKey(f.date) === k);
-    const start = i > 0 ? st.c + dropiOf(months[i - 1]) : null;
-    const delta = hasData && start !== null ? total - start : null;
-    const pct = delta !== null && start > 0 ? (delta / start) * 100 : null;
-    return { k, label: monthLabel(k), saldo: st.saldo, dropi: d, total, hasData, delta, pct };
+    return { k, label: monthLabel(k), saldo: st.saldo, dropi: d, total: st.saldo + d, hasData };
+  }).filter(a => a.hasData);
+  const analWith = analBase.map((a, i) => {
+    const prev = i > 0 ? analBase[i - 1] : null;
+    const delta = prev ? a.total - prev.total : null;
+    const pct = prev && prev.total > 0 ? (delta / prev.total) * 100 : null;
+    return { ...a, prev, delta, pct };
   });
-  const analWith = analData.filter(a => a.hasData);
   const analLast = analWith[analWith.length - 1];
   const analFirst = analWith[0];
   const sinceStart = analLast && analFirst && analFirst !== analLast && analFirst.total > 0 ? ((analLast.total - analFirst.total) / analFirst.total) * 100 : null;
@@ -433,8 +435,8 @@ export function FinanceCenter({ onBackToCalc, onHome, onBackToFree }) {
               <div style={{ display: "grid", gap: 12 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
                   {kpi("Tu dinero", fmt(analLast.total), C.gold, `${analLast.label} · en cuenta ${fmt(analLast.saldo)} + en Dropi ${fmt(analLast.dropi)}`)}
-                  {kpi("Variación del mes", pctTxt(analLast.pct), pctColor(analLast.pct), analLast.delta === null ? "Se calcula desde el segundo mes" : `${analLast.delta >= 0 ? "Subió" : "Bajó"} ${fmt(Math.abs(analLast.delta))} en ${analLast.label}`)}
-                  {kpi("Desde que empezaste", pctTxt(sinceStart), pctColor(sinceStart), sinceStart === null ? "Aparece cuando hay más de un mes" : `Desde ${analFirst.label}`)}
+                  {kpi("Vs el mes anterior", pctTxt(analLast.pct), pctColor(analLast.pct), analLast.delta === null ? "Aparece desde el segundo mes" : `${analLast.delta >= 0 ? "+" : "−"}${fmt(Math.abs(analLast.delta))} vs ${analLast.prev.label}`)}
+                  {kpi("Desde el primer mes", pctTxt(sinceStart), pctColor(sinceStart), sinceStart === null ? "Aparece cuando hay más de un mes" : `Tu dinero vs ${analFirst.label}`)}
                 </div>
                 <div style={card}>
                   <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 10 }}>Cómo ha cambiado tu dinero</div>
@@ -453,20 +455,20 @@ export function FinanceCenter({ onBackToCalc, onHome, onBackToFree }) {
                 </div>
                 <div style={{ ...card, overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
-                    <thead><tr><th style={th}>Mes</th><th style={{ ...th, textAlign: "right" }}>En tu cuenta</th><th style={{ ...th, textAlign: "right" }}>En Dropi</th><th style={{ ...th, textAlign: "right" }}>Tu dinero</th><th style={{ ...th, textAlign: "right" }}>Cambio</th><th style={{ ...th, textAlign: "right" }}>%</th></tr></thead>
+                    <thead><tr><th style={th}>Mes</th><th style={{ ...th, textAlign: "right" }}>En tu cuenta</th><th style={{ ...th, textAlign: "right" }}>En Dropi</th><th style={{ ...th, textAlign: "right" }}>Tu dinero</th><th style={{ ...th, textAlign: "right" }}>Vs mes anterior</th><th style={{ ...th, textAlign: "right" }}>%</th></tr></thead>
                     <tbody>{[...analWith].reverse().map(a => (
                       <tr key={a.k}>
                         <td style={{ ...td, fontWeight: 600 }}>{a.label}</td>
                         <td style={{ ...td, textAlign: "right" }}>{a.saldo < 0 ? "−" : ""}{fmt(a.saldo)}</td>
                         <td style={{ ...td, textAlign: "right", color: C.green }}>{fmt(a.dropi)}</td>
                         <td style={{ ...td, textAlign: "right", color: C.gold, fontWeight: 700 }}>{a.total < 0 ? "−" : ""}{fmt(a.total)}</td>
-                        <td style={{ ...td, textAlign: "right", color: pctColor(a.delta === null ? null : a.delta) }}>{a.delta === null ? "—" : `${a.delta < 0 ? "−" : "+"}${fmt(Math.abs(a.delta))}`}</td>
+                        <td style={{ ...td, textAlign: "right", color: pctColor(a.pct) }}>{a.delta === null ? "—" : `${a.delta < 0 ? "−" : "+"}${fmt(Math.abs(a.delta))}`}</td>
                         <td style={{ ...td, textAlign: "right", color: pctColor(a.pct), fontWeight: 700 }}>{pctTxt(a.pct)}</td>
                       </tr>
                     ))}</tbody>
                   </table>
                 </div>
-                <div style={{ fontSize: 10, color: C.textMuted, lineHeight: 1.5 }}>“Tu dinero” = lo que te queda en cuenta (capital + retiros − gastos) más lo que tienes disponible en Dropi. El cambio compara el final del mes contra lo que tenías al empezar. Para que sea exacto, mantén actualizado tu “Disponible en Dropi”.</div>
+                <div style={{ fontSize: 10, color: C.textMuted, lineHeight: 1.5 }}>“Tu dinero” (capital total) = lo que tienes en cuenta + lo que tienes disponible en Dropi. Cada mes se compara con el total del mes anterior. Mantén actualizado tu “Disponible en Dropi”.</div>
               </div>
             )}
           </div>
